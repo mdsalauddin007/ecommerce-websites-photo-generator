@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meesho Pro Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.0/chart.min.js"></script>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --primary: #8b5cf6; --text: #f1f5f9; }
+        body { font-family: sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+       .container { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+       .card { background: var(--card); padding: 20px; border-radius: 12px; border: 1px solid #334155; }
+        h2 { color: var(--primary); border-bottom: 1px solid #334155; padding-bottom: 10px; }
+        
+        /* Inputs */
+        input, select { width: 100%; padding: 10px; margin: 5px 0; background: #0f172a; border: 1px solid #475569; color: white; border-radius: 5px; box-sizing: border-box;}
+        button { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; width: 100%; font-weight: bold; margin-top: 10px; }
+        button:hover { background: #7c3aed; }
+        
+        /* Shipping Calc */
+       .calc-result { margin-top: 15px; padding: 15px; background: rgba(139, 92, 246, 0.1); border-radius: 8px; }
+       .highlight { color: #f43f5e; font-weight: bold; }
+        
+        /* Gallery */
+       .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 15px; }
+       .img-box { background: #000; border-radius: 8px; overflow: hidden; position: relative; }
+       .img-box img { width: 100%; height: 150px; object-fit: cover; opacity: 0.7; }
+       .img-box p { font-size: 10px; padding: 5px; text-align: center; margin: 0; color: #aaa; }
+        
+        /* Tabs */
+       .tab-btn { background: transparent; border: 1px solid var(--primary); margin-right: 5px; width: auto; display: inline-block; }
+       .tab-btn.active { background: var(--primary); }
+    </style>
+</head>
+<body>
+
+<h1>🚀 Meesho Seller Super-Tool</h1>
+
+<div class="container">
+    <div class="card">
+        <h2>1. AI Listing Generator</h2>
+        <p style="font-size: 12px; color: #aaa;">Google Key (AIza...) Title/Tags likhegi. Photo ke liye Photoroom chahiye.</p>
+        
+        <label>Google API Key (AIza...)</label>
+        <input type="text" id="googleKey" value="AIzaSyClvXsBKeRK1FJScM6rFZ8FwBuKVbE-iiA">
+        
+        <label>Product Image Upload</label>
+        <input type="file" id="prodImg" accept="image/*" onchange="loadImg(this)">
+        <img id="preview" style="width: 100px; height: 100px; object-fit: contain; display: none; margin-top: 10px; border: 1px solid #555;">
+
+        <button onclick="generateListing()">✨ Generate Titles & Plan Photos</button>
+        
+        <div id="aiOutput" style="margin-top: 20px; display: none;">
+            <h3>AI Generated Titles (Copy for Meesho):</h3>
+            <textarea id="titlesArea" rows="5" style="width: 100%; background: #000; color: #0f0; border: none; padding: 10px; font-family: monospace;"></textarea>
+            
+            <h3>Photo Variations Plan:</h3>
+            <div class="gallery" id="photoGrid"></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>2. Shipping Charge 'Bug' Detector</h2>
+        <p style="font-size: 12px; color: #aaa;">Jaaniye photo badalne se rate kyu badha.</p>
+        
+        <label>Actual Weight (kg) - Taraju wala</label>
+        <input type="number" id="deadWt" value="0.5" step="0.1">
+        
+        <div style="display: flex; gap: 10px;">
+            <div><label>L (cm)</label><input type="number" id="len" value="20"></div>
+            <div><label>B (cm)</label><input type="number" id="bre" value="15"></div>
+            <div><label>H (cm)</label><input type="number" id="hei" value="10"></div>
+        </div>
+
+        <button onclick="calcShipping()" style="background: #e11d48;">⚠️ Check Shipping Hike</button>
+
+        <div id="shipResult" class="calc-result" style="display:none;">
+            <p>Volumetric Weight: <span id="volWt">0</span> kg</p>
+            <p>Charged Weight: <span id="chgWt" class="highlight">0</span> kg</p>
+            <p id="alertMsg"></p>
+        </div>
+        
+        <div style="margin-top: 20px;">
+            <canvas id="shipChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- PART 1: AI LOGIC (Google Key for Text) ---
+    async function generateListing() {
+        const key = document.getElementById('googleKey').value;
+        const file = document.getElementById('prodImg').files;
+        
+        if(!file) { alert("Pehle photo select karein!"); return; }
+
+        document.getElementById('aiOutput').style.display = 'block';
+        document.getElementById('titlesArea').value = "Generating... please wait...";
+
+        // 1. Call Google Gemini for TITLES (Text Generation works with AIza key)
+        const prompt = "Generate 5 SEO friendly product titles for Meesho selling based on an e-commerce context. Also suggest 5 background settings for product photography.";
+        
+        try {
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${key}`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }]
+                })
+            });
+            const data = await response.json();
+            
+            if(data.error) {
+                document.getElementById('titlesArea').value = "Error: Google Key galat hai ya billing enable nahi hai.\n" + data.error.message;
+            } else {
+                const text = data.candidates.content.parts.text;
+                document.getElementById('titlesArea').value = text;
+                renderMockPhotos();
+            }
+        } catch (e) {
+            document.getElementById('titlesArea').value = "Network Error. Internet check karein.";
+        }
+    }
+
+    function renderMockPhotos() {
+        // Since we can't generate REAL images without a paid Photoroom key, 
+        // we show placeholders to explain the plan.
+        const grid = document.getElementById('photoGrid');
+        grid.innerHTML = "";
+        const settings =;
+        
+        settings.forEach(setting => {
+            grid.innerHTML += `
+                <div class="img-box">
+                    <img src="${document.getElementById('preview').src}" style="filter: grayscale(100%);">
+                    <div style="position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; flex-direction:column;">
+                        <span style="font-size:20px;">🖼️</span>
+                        <p style="color:#fff;">${setting}</p>
+                    </div>
+                </div>
+            `;
+        });
+        alert("Titles generate ho gaye! Photo ke liye Photoroom API chahiye kyunki Google Key image edit nahi karti.");
+    }
+
+    function loadImg(input) {
+        if (input.files && input.files) {
+            var reader = new FileReader();
+            reader.onload = function (e) {
+                document.getElementById('preview').src = e.target.result;
+                document.getElementById('preview').style.display = 'block';
+            };
+            reader.readAsDataURL(input.files);
+        }
+    }
+
+    // --- PART 2: SHIPPING LOGIC (The Hack) ---
+    function calcShipping() {
+        const dead = parseFloat(document.getElementById('deadWt').value);
+        const l = parseFloat(document.getElementById('len').value);
+        const b = parseFloat(document.getElementById('bre').value);
+        const h = parseFloat(document.getElementById('hei').value);
+
+        // Meesho Formula: (L*B*H) / 5000
+        const vol = (l * b * h) / 5000;
+        const charged = Math.max(dead, vol);
+
+        document.getElementById('shipResult').style.display = 'block';
+        document.getElementById('volWt').innerText = vol.toFixed(2);
+        document.getElementById('chgWt').innerText = charged.toFixed(2);
+
+        const msg = document.getElementById('alertMsg');
+        if (vol > dead) {
+            msg.innerHTML = "🔴 <b>DANGER:</b> Photo me packet bada lag raha hai! Volumetric weight asli weight se jyada hai. Isliye shipping charge badh gaya.";
+            msg.style.color = "#f43f5e";
+        } else {
+            msg.innerHTML = "🟢 <b>SAFE:</b> Volumetric weight kam hai. Shipping charge normal rahega.";
+            msg.style.color = "#22c55e";
+        }
+        
+        updateChart(dead, vol);
+    }
+
+    let myChart = null;
+    function updateChart(dead, vol) {
+        const ctx = document.getElementById('shipChart').getContext('2d');
+        if(myChart) myChart.destroy();
+        
+        myChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels:,
+                datasets:,
+                    backgroundColor: ['#3b82f6', vol > dead? '#e11d48' : '#22c55e']
+                }]
+            },
+            options: { scales: { y: { beginAtZero: true } } }
+        });
+    }
+</script>
+
+</body>
+</html>
